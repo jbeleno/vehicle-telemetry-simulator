@@ -4,9 +4,10 @@ WebSocket endpoint for real-time telemetry data streaming
 import asyncio
 import json
 import logging
-from datetime import datetime
 from typing import List
+
 from fastapi import WebSocket, WebSocketDisconnect
+
 from app.simulator.generator import TelemetryGenerator
 
 logger = logging.getLogger(__name__)
@@ -19,7 +20,6 @@ class ConnectionManager:
         """Initialize with empty connections list"""
         self.active_connections: List[WebSocket] = []
         self.generator = TelemetryGenerator()
-        self.is_running = False
         self.broadcast_task = None
     
     async def connect(self, websocket: WebSocket):
@@ -28,9 +28,9 @@ class ConnectionManager:
         self.active_connections.append(websocket)
         logger.info(f"Nueva conexión WebSocket establecida. Total: {len(self.active_connections)}")
         
-        # Start broadcasting if not already running
-        if not self.is_running:
-            await self._start_broadcasting()
+        # A task of its own, so every client's handler keeps reading its socket
+        if self.broadcast_task is None or self.broadcast_task.done():
+            self.broadcast_task = asyncio.create_task(self._broadcast_loop())
     
     def disconnect(self, websocket: WebSocket):
         """Remove WebSocket connection"""
@@ -39,47 +39,43 @@ class ConnectionManager:
             logger.info(f"Conexión WebSocket cerrada. Total: {len(self.active_connections)}")
         
         # Stop broadcasting if no connections
-        if len(self.active_connections) == 0 and self.is_running:
+        if not self.active_connections and self.broadcast_task is not None:
             self._stop_broadcasting()
     
-    async def _start_broadcasting(self):
-        """Start broadcasting telemetry data every 5 seconds"""
-        if self.is_running:
-            return
-        
-        self.is_running = True
+    async def _broadcast_loop(self):
+        """Broadcast telemetry data every 5 seconds"""
         logger.info("Iniciando transmisión de datos de telemetría cada 5 segundos...")
-        
+
         try:
-            while self.is_running and len(self.active_connections) > 0:
+            while self.active_connections:
                 # Generate new telemetry data
                 telemetry_packet = self.generator.generate_response()
-                
+
                 # Log packet info
                 imei = telemetry_packet.get("imei", "UNKNOWN")
                 timestamp = telemetry_packet.get("timestamp", "UNKNOWN")
                 logger.info(f"📡 Enviando paquete - IMEI: {imei}, TS: {timestamp}")
-                
+
                 # Convert to JSON
                 message = json.dumps(telemetry_packet, default=str)
-                
+
                 # Broadcast to all connected clients
                 await self._broadcast(message)
-                
+
                 # Wait 5 seconds before next transmission
                 await asyncio.sleep(5)
-                
+
         except Exception as e:
             logger.error(f"Error en broadcasting: {str(e)}")
         finally:
-            self.is_running = False
             logger.info("Broadcasting detenido")
-    
+
     def _stop_broadcasting(self):
         """Stop the broadcasting loop"""
-        self.is_running = False
+        self.broadcast_task.cancel()
+        self.broadcast_task = None
         logger.info("Solicitud de detener broadcasting")
-    
+
     async def _broadcast(self, message: str):
         """Send message to all connected clients"""
         if not self.active_connections:
@@ -87,7 +83,7 @@ class ConnectionManager:
         
         # Broadcast to all clients
         disconnected = []
-        for connection in self.active_connections:
+        for connection in list(self.active_connections):
             try:
                 await connection.send_text(message)
             except Exception as e:
