@@ -1,7 +1,5 @@
 # Vehicle Telemetry Simulator
 
-[![CI](https://github.com/jbeleno/vehicle-telemetry-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/vehicle-telemetry-simulator/actions/workflows/ci.yml)
-
 Simula una **flota de vehículos** y emite su telemetría por WebSocket como lo haría un rastreador GPS conectado al puerto OBD-II: IMEI, velocidad, posición, RPM, temperatura, combustible, odómetro y códigos de falla. Sirve para desarrollar y poner a prueba sistemas que reciben datos de dispositivos telemáticos sin tener el hardware.
 
 - **Datos con física detrás.** La posición, el odómetro, el consumo y la temperatura salen del mismo movimiento, y están [comparados con coches reales](docs/modelo.md#comparación-con-coches-reales).
@@ -157,15 +155,23 @@ ws.onmessage = (event) => {
 - **`ws_client.py` no conecta**: apunta al puerto 8003; arranca con `--port 8003` o pásale `--url`.
 - **`port is already allocated`**: otro proceso usa el 8003.
 
-## Tests
+## Comprobar antes de publicar
+
+```bash
+./comprobar.sh
+```
+
+Pasa estilo, tipos y tests con cobertura en Python 3.12 y 3.14, construye la imagen y comprueba que arranca. Necesita uv y Docker, y borra su contenedor al acabar.
+
+Para una vuelta rápida mientras programas:
 
 ```bash
 uv run ruff check .
 uv run mypy
-uv run pytest --cov
+uv run pytest
 ```
 
-Levantan el servidor ellos mismos en un puerto libre.
+Los tests levantan el servidor ellos mismos en un puerto libre.
 
 ## Estructura
 
