@@ -4,7 +4,7 @@ import logging
 import math
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import WebSocket, WebSocketDisconnect, status
 
@@ -42,7 +42,7 @@ class Broadcaster:
         while True:
             due = int((clock() - start) / spacing) + 1
             for _ in range(min(due - sent, PACKETS_PER_TURN)):
-                self._send_next()
+                self._send_next(late_s=clock() - start - sent * spacing)
                 sent += 1
             self.behind = due - sent
             pause = start + sent * spacing - clock()
@@ -76,8 +76,9 @@ class Broadcaster:
             logger.info("Cliente desconectado. Total: %d", len(self.clients))
         return client.too_slow.is_set()
 
-    def _send_next(self) -> None:
-        for packet in self.fleet.report(datetime.now(UTC)):
+    def _send_next(self, late_s: float) -> None:
+        """Dated when it was due: the vehicle has only moved on until then."""
+        for packet in self.fleet.report(datetime.now(UTC) - timedelta(seconds=late_s)):
             self.published += 1
             if self.clients:
                 self._deliver(packet.model_dump_json())

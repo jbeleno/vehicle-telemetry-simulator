@@ -55,7 +55,7 @@ async def measure(url: str, seconds: float) -> None:
     print(f"duplicados: {counts['duplicados']}, desordenados: {counts['desordenados']}")
     if delays:
         p50, p95 = (delays[int(len(delays) * share)] * 1000 for share in (0.5, 0.95))
-        print(f"retraso desde que se genera: p50 {p50:.1f} ms, p95 {p95:.1f} ms")
+        print(f"retraso desde que le tocaba salir: p50 {p50:.1f} ms, p95 {p95:.1f} ms")
 
 
 def main() -> None:

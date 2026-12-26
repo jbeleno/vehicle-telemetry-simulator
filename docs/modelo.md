@@ -25,7 +25,7 @@ Las flechas van de quien se usa a quien lo usa. `models/telemetry_data.py` es el
 
 **Un cliente lento no frena a los demás.** Cada uno tiene su cola, con sitio para 10 segundos de emisión (20 000 paquetes como mucho). Si se llena, se cierra esa conexión con el código 1013 y queda contado en `/stats`: perder paquetes en silencio se confundiría con los fallos inyectados.
 
-**Reproducible.** Cada vehículo tiene su propio generador aleatorio, sembrado con `SEED` y su IMEI, así que añadir vehículos no cambia a los que ya estaban. Con `app.generate` la traza es idéntica byte a byte; por WebSocket cambian las marcas de tiempo, que son las del reloj.
+**Reproducible.** Cada vehículo tiene su propio generador aleatorio, sembrado con `SEED` y su IMEI, así que añadir vehículos no cambia a los que ya estaban. Con `app.generate` la traza es idéntica byte a byte; por WebSocket cambian las marcas de tiempo, que son la hora en que le tocaba salir a cada paquete. Si la máquina se retrasa, los atrasados salen seguidos pero conservan la suya, así que la distancia y el tiempo entre dos paquetes siempre cuadran.
 
 ## Física
 
