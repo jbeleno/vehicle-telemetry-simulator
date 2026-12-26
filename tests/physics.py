@@ -19,6 +19,7 @@ def metres_apart(one: str, other: str) -> float:
 
 def violations(packets: list[TelemetryPacket], interval: float) -> list[str]:
     """One vehicle's packets, in order and ``interval`` seconds apart"""
+    room_for_a_stop_or_a_trip = interval > 60
     found = []
     for index, (before, after) in enumerate(pairwise(p.data for p in packets)):
 
@@ -36,7 +37,8 @@ def violations(packets: list[TelemetryPacket], interval: float) -> list[str]:
         burnt = after.fuel_used_gps - before.fuel_used_gps
         check(0 <= burnt <= 40 / 3600 * interval + 0.011, f"burnt {burnt:.2f} L")
         refuelled = after.fuel_level > before.fuel_level
-        check(not refuelled or not after.ignition_status, "refuelled while running")
+        stopped = not after.ignition_status or room_for_a_stop_or_a_trip
+        check(not refuelled or stopped, "refuelled while running")
         check(after.movement_status == (after.speed > 0) or after.speed == 0, "moving at 0 km/h")
         check(len(set(after.obd_faults)) == len(after.obd_faults), "repeated fault code")
         if after.ignition_status:
@@ -44,5 +46,6 @@ def violations(packets: list[TelemetryPacket], interval: float) -> list[str]:
         else:
             off = (after.speed, after.rpm, after.engine_load, after.instant_consumption)
             check(off == (0, 0, 0, 0) and not after.movement_status, f"engine off but {off}")
-            check(moved == 0 or before.ignition_status, "drifted while parked")
+            travelled = before.ignition_status or (room_for_a_stop_or_a_trip and driven > 0)
+            check(moved == 0 or travelled, "drifted while parked")
     return found
