@@ -70,7 +70,7 @@ FLEET_SIZE=1000 SEED=7 FAULT_LOSS=0.01 FAULT_DUPLICATE=0.01 FAULT_LATE=0.02 FAUL
   uv run uvicorn app.main:app --port 8003 --ws-per-message-deflate false
 ```
 
-`GET /stats` dice lo que se simuló de verdad, para compararlo con lo que guardaste: los paquetes distintos que han salido son `generated` − `lost` − `in_transit`. Si la máquina no da abasto, `behind_schedule` crece. El cliente de consola mide el flujo como lo vería un consumidor:
+`GET /stats` dice lo que se simuló de verdad, para compararlo con lo que guardaste: los paquetes distintos que han salido son `generated` − `lost` − `in_transit`. Si la máquina no da abasto, `behind_schedule` crece y los paquetes llegan tarde, con la hora a la que les tocaba salir. El cliente de consola mide el flujo como lo vería un consumidor:
 
 ```bash
 uv run python ws_client.py --medir 30
@@ -138,7 +138,7 @@ Un paquete:
 
 Los campos son los de un rastreador Teltonika (sus identificadores AVL están en `app/models/telemetry_data.py`). `gps_location` va en ISO 6709, `odometer_*` en metros, `instant_consumption` en L/h y `gsm_signal` de 1 a 5, donde 5 es la mejor cobertura. `event_g_value` es el pico de aceleración desde el paquete anterior en centésimas de g, y `event_type` avisa cuando pasa del umbral: 1 (aceleración), 2 (frenado), 3 (curva) o `null`.
 
-Cada vehículo hace viajes de 2 a 12 km por los alrededores de Bogotá, aparca entre 3 y 20 minutos con el motor apagado y reposta cuando hace falta. Las calles son inventadas y no coinciden con el mapa.
+Cada vehículo hace viajes de 2 a 12 km, más lo que falte hasta la siguiente parada, por los alrededores de Bogotá, aparca entre 3 y 20 minutos con el motor apagado y reposta cuando hace falta. Las calles son inventadas y no coinciden con el mapa.
 
 ### Cliente en JavaScript
 
