@@ -5,9 +5,11 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.api.routes import router
@@ -16,6 +18,8 @@ from app.config import Settings
 from app.simulator.fleet import Fleet
 
 logger = logging.getLogger(__name__)
+
+PANEL = Path(__file__).parent / "panel"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -35,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.broadcaster = Broadcaster(fleet)
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
     app.include_router(router)
+    app.mount("/panel", StaticFiles(directory=PANEL, html=True), name="panel")
     return app
 
 

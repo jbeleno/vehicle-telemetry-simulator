@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador de telemetría</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Simulador de telemetría</h1>
+    <p id="status" role="status" data-state="connecting">Conectando…</p>
+    <button id="toggle" type="button">Desconectar</button>
+  </header>
+
+  <main>
+    <section class="map" aria-labelledby="map-title">
+      <div class="bar">
+        <h2 id="map-title">Mapa</h2>
+        <button id="follow" type="button" aria-pressed="false">Seguir al vehículo</button>
+      </div>
+      <canvas id="map" role="img" aria-label="Posición de los vehículos"></canvas>
+      <p class="legend">
+        <span data-kind="moving">En marcha</span>
+        <span data-kind="idle">Detenido</span>
+        <span data-kind="off">Apagado</span>
+      </p>
+    </section>
+
+    <section class="vehicle" aria-labelledby="vehicle-title">
+      <h2 id="vehicle-title">Vehículo</h2>
+      <p class="speed"><output id="speed">–</output> km/h</p>
+      <svg id="history" viewBox="0 0 300 48" preserveAspectRatio="none" role="img"
+           aria-label="Velocidad en los últimos paquetes"><polyline /></svg>
+      <dl id="fields">
+        <div><dt>Estado</dt><dd>–</dd></div>
+        <div><dt>Motor</dt><dd>–</dd></div>
+        <div><dt>Carga</dt><dd>–</dd></div>
+        <div><dt>Temperatura</dt><dd>–</dd></div>
+        <div><dt>Consumo</dt><dd>–</dd></div>
+        <div><dt>Combustible</dt><dd>–</dd></div>
+        <div><dt>Combustible usado</dt><dd>–</dd></div>
+        <div><dt>Aceite</dt><dd>–</dd></div>
+        <div><dt>Este viaje</dt><dd>–</dd></div>
+        <div><dt>Odómetro</dt><dd>–</dd></div>
+        <div><dt>Señal GSM</dt><dd>–</dd></div>
+        <div><dt>Evento</dt><dd>–</dd></div>
+        <div><dt>Fallas OBD</dt><dd>–</dd></div>
+        <div><dt>Posición</dt><dd>–</dd></div>
+        <div><dt>Hora</dt><dd>–</dd></div>
+      </dl>
+      <details id="packet">
+        <summary>Último paquete en JSON</summary>
+        <pre id="raw" tabindex="0">Esperando el primer paquete: cada vehículo envía uno por intervalo.</pre>
+      </details>
+    </section>
+
+    <section class="fleet" aria-labelledby="fleet-title">
+      <div class="bar">
+        <h2 id="fleet-title">Flota</h2>
+        <label>Buscar IMEI <input id="search" type="search" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="fleet-title">
+        <table>
+          <thead><tr>
+            <th scope="col">IMEI</th><th scope="col">Estado</th>
+            <th scope="col">km/h</th><th scope="col">Combustible</th><th scope="col">Fallas</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p id="more" hidden></p>
+    </section>
+
+    <section class="stream" aria-labelledby="stream-title">
+      <h2 id="stream-title">Emisión del simulador</h2>
+      <dl id="stats">
+        <div><dt>Ritmo previsto</dt><dd>–</dd></div>
+        <div><dt>Intervalo</dt><dd>–</dd></div>
+        <div><dt>Generados</dt><dd>–</dd></div>
+        <div><dt>Perdidos</dt><dd>–</dd></div>
+        <div><dt>Duplicados</dt><dd>–</dd></div>
+        <div><dt>Tardíos</dt><dd>–</dd></div>
+        <div><dt>Con sensor averiado</dt><dd>–</dd></div>
+        <div><dt>Clientes</dt><dd>–</dd></div>
+        <div><dt>Semilla</dt><dd>–</dd></div>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>

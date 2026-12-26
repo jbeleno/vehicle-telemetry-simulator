@@ -19,6 +19,7 @@ async def root() -> dict[str, str]:
         "description": "Servicio de simulación de telemetría vehicular",
         "websocket_endpoint": "/ws/telemetria",
         "documentation": "/docs",
+        "panel": "/panel/",
     }
 
 

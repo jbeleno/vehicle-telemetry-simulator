@@ -14,11 +14,12 @@ def client():
         yield client
 
 
-def test_root_points_to_the_websocket_and_the_docs(client):
+def test_root_points_to_the_websocket_the_docs_and_the_panel(client):
     body = client.get("/").json()
 
     assert body["websocket_endpoint"] == "/ws/telemetria"
     assert client.get(body["documentation"]).status_code == 200
+    assert client.get(body["panel"]).status_code == 200
 
 
 def test_health_answers_over_http(server):
