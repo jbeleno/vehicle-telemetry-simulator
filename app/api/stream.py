@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import math
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -50,6 +51,13 @@ class Broadcaster:
     async def serve(self, websocket: WebSocket) -> None:
         """Keep one client fed until it leaves or stops reading."""
         await websocket.accept()
+        if await self._feed(websocket):
+            # Waits until the client reads or goes away, which may be never
+            with suppress(WebSocketDisconnect):
+                await websocket.close(status.WS_1013_TRY_AGAIN_LATER, "El cliente no lee a tiempo")
+
+    async def _feed(self, websocket: WebSocket) -> bool:
+        """Whether it ended because the client was too slow. Its queue is not kept after that."""
         client = Client(asyncio.Queue(self._queue_size))
         self.clients.add(client)
         logger.info("Cliente conectado. Total: %d", len(self.clients))
@@ -66,8 +74,7 @@ class Broadcaster:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             logger.info("Cliente desconectado. Total: %d", len(self.clients))
-        if client.too_slow.is_set():
-            await websocket.close(status.WS_1013_TRY_AGAIN_LATER, "El cliente no lee a tiempo")
+        return client.too_slow.is_set()
 
     def _send_next(self) -> None:
         for packet in self.fleet.report(datetime.now(UTC)):
