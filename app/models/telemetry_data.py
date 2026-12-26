@@ -1,79 +1,87 @@
 """
-Pydantic models for telemetry data structures
+Packet schema. The IDs are the AVL parameters of a Teltonika tracker
 """
-from typing import List, Optional
-
 from pydantic import BaseModel, Field
 
 
 class TelemetryData(BaseModel):
     """Data payload for telemetry measurements"""
-    
+
     # ID 239: Estado de Ignición (0 = OFF, 1 = ON)
     ignition_status: int = Field(..., ge=0, le=1, description="Estado de ignición")
-    
+
     # ID 240: Estado de Movimiento (0 = Detenido, 1 = Moviéndose)
     movement_status: int = Field(..., ge=0, le=1, description="Estado de movimiento")
-    
+
     # ID 24: Velocidad Actual (km/h)
     speed: int = Field(..., ge=0, le=350, description="Velocidad en km/h")
-    
-    # ID 387: Ubicación GPS en formato ISO6709
+
+    # ID 387: Ubicación GPS en formato ISO6709: ±DD.DDDDD±DDD.DDDDD/
     gps_location: str = Field(..., description="Ubicación GPS formato ISO6709")
-    
-    # ID 21: Señal GSM (1=Excelente, 5=Pérdida)
-    gsm_signal: int = Field(..., ge=1, le=5, description="Nivel de señal GSM")
-    
+
+    # ID 21: Señal GSM (1 = casi sin cobertura, 5 = excelente)
+    gsm_signal: int = Field(..., ge=1, le=5, description="Nivel de señal GSM, 5 es el mejor")
+
     # ID 36: Revoluciones del motor (RPM)
     rpm: int = Field(..., ge=0, le=16384, description="Revoluciones por minuto")
-    
+
     # ID 32: Temperatura del Motor (°C)
     engine_temp: int = Field(..., ge=-60, le=127, description="Temperatura del motor en °C")
-    
+
     # ID 31: Carga del Motor (%)
     engine_load: int = Field(..., ge=0, le=100, description="Carga del motor en %")
-    
+
     # ID 1159: Nivel de Aceite (%)
     oil_level: int = Field(..., ge=0, le=100, description="Nivel de aceite en %")
-    
+
     # ID 48: Nivel de Combustible (%)
     fuel_level: int = Field(..., ge=0, le=100, description="Nivel de combustible en %")
-    
+
     # ID 12: Combustible Usado GPS (litros)
-    fuel_used_gps: float = Field(..., ge=0, le=4294967, description="Combustible usado según GPS en litros")
-    
+    fuel_used_gps: float = Field(
+        ..., ge=0, le=4294967, description="Combustible usado según GPS en litros"
+    )
+
     # ID 60: Consumo instantáneo (L/h)
-    instant_consumption: float = Field(..., ge=0, le=32767, description="Consumo instantáneo en L/h")
-    
+    instant_consumption: float = Field(
+        ..., ge=0, le=32767, description="Consumo instantáneo en L/h"
+    )
+
     # ID 281: Fallas OBD
-    obd_faults: List[str] = Field(default_factory=list, description="Lista de códigos de fallas OBD")
-    
+    obd_faults: list[str] = Field(
+        default_factory=list, description="Lista de códigos de fallas OBD"
+    )
+
     # ID 16: Odómetro Total (metros)
     odometer_total: int = Field(..., ge=0, le=2147483647, description="Odómetro total en metros")
-    
+
     # ID 199: Odómetro del Viaje (metros)
-    odometer_trip: int = Field(..., ge=0, le=2147483647, description="Odómetro del viaje en metros")
-    
+    odometer_trip: int = Field(
+        ..., ge=0, le=2147483647, description="Odómetro del viaje en metros"
+    )
+
     # ID 253: Tipo de Evento (1=Aceleración, 2=Frenado, 3=Curva)
-    event_type: Optional[int] = Field(None, ge=1, le=3, description="Tipo de evento")
-    
-    # ID 254: Valor G del Evento
-    event_g_value: Optional[int] = Field(None, ge=0, le=255, description="Valor G del evento")
+    event_type: int | None = Field(None, ge=1, le=3, description="Tipo de evento")
+
+    # ID 254: Pico de aceleración desde el paquete anterior, en centésimas de g
+    event_g_value: int | None = Field(
+        None, ge=0, le=255, description="Pico de aceleración en centésimas de g"
+    )
 
 
 class TelemetryPacket(BaseModel):
     """Complete telemetry packet with IMEI, timestamp, and data"""
-    
+
     imei: str = Field(
-        ..., 
-        min_length=15, 
-        max_length=15, 
+        ...,
+        min_length=15,
+        max_length=15,
         pattern=r'^\d{15}$',
         description="IMEI del dispositivo (15 dígitos)"
     )
     timestamp: str = Field(..., description="Timestamp en formato ISO 8601 UTC")
     data: TelemetryData = Field(..., description="Datos de telemetría")
-    
+
     model_config = {
         "json_schema_extra": {
             "example": {

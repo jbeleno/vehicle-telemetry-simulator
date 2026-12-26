@@ -1,7 +1,3 @@
 """
-Simulator package for generating realistic telemetry data
+Simulator package: physics, devices, faults and the fleet that puts them together
 """
-from .generator import TelemetryGenerator
-
-__all__ = ["TelemetryGenerator"]
-

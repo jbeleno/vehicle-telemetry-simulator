@@ -1,4 +1,3 @@
 """
-API routes package
+Transport package: how packets reach the clients
 """
-

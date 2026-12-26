@@ -2,108 +2,93 @@
 Configuration settings for Telemetry Simulator
 """
 import logging
-from typing import List, Optional
+import secrets
+from typing import Annotated, Literal
 
-from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.simulator.faults import FaultRates
+from app.simulator.fleet import generated_imei
 
 logger = logging.getLogger(__name__)
 
+Rate = Annotated[float, Field(ge=0, le=1)]
+
 
 class Settings(BaseSettings):
-    """Application settings with IMEI management"""
-    
-    # IMEI Configuration
-    DEVICE_IMEI: Optional[str] = None
-    DEVICE_IMEI_LIST: Optional[str] = None
-    ALLOW_GENERATE_IMEI: bool = False
-    
+    """Application settings, from the environment or ``.env``"""
+
     model_config = SettingsConfigDict(
         env_file=".env",
-        case_sensitive=True
+        case_sensitive=True,
+        extra="ignore",
+        env_ignore_empty=True,
+        str_strip_whitespace=True,
     )
-    
-    @field_validator('DEVICE_IMEI', mode='before')
+
+    DEVICE_IMEI: str | None = None
+    DEVICE_IMEI_LIST: Annotated[list[str], NoDecode] = []
+    ALLOW_GENERATE_IMEI: bool = False
+    FLEET_SIZE: int | None = Field(None, ge=1, le=100_000)
+
+    EMIT_INTERVAL: float = Field(5.0, ge=0.1, le=3600)
+    SEED: str = Field(default_factory=lambda: secrets.token_hex(4))
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    FAULT_LOSS: Rate = 0.0
+    FAULT_DUPLICATE: Rate = 0.0
+    FAULT_LATE: Rate = 0.0
+    FAULT_SENSOR: Rate = 0.0
+
+    @field_validator("DEVICE_IMEI")
     @classmethod
-    def validate_single_imei(cls, v):
-        """Validate single IMEI format"""
-        if v is None:
-            return None
-        v = str(v).strip()
-        if not v.isdigit() or len(v) != 15:
-            raise ValueError(f"DEVICE_IMEI debe ser exactamente 15 dígitos. Recibido: '{v}'")
-        return v
-    
+    def validate_single_imei(cls, value: str | None) -> str | None:
+        if value is not None and not _is_imei(value):
+            raise ValueError(f"DEVICE_IMEI debe ser exactamente 15 dígitos. Recibido: '{value}'")
+        return value
+
+    @field_validator("DEVICE_IMEI_LIST", mode="before")
+    @classmethod
+    def split_list(cls, value: str | list[str]) -> list[str]:
+        entries = value.split(",") if isinstance(value, str) else value
+        imeis = [entry.strip() for entry in entries if entry.strip()]
+        for imei in imeis:
+            if not _is_imei(imei):
+                logger.warning("IMEI inválido descartado: '%s' (debe ser 15 dígitos)", imei)
+        return [imei for imei in imeis if _is_imei(imei)]
+
+    @model_validator(mode="after")
+    def require_a_vehicle(self) -> "Settings":
+        if not self.imeis:
+            raise ValueError(
+                "DEVICE_IMEI no configurado: define DEVICE_IMEI, DEVICE_IMEI_LIST, "
+                "FLEET_SIZE o ALLOW_GENERATE_IMEI=true"
+            )
+        return self
+
     @property
-    def imei_list(self) -> List[str]:
-        """
-        Get list of valid IMEIs from environment variables.
-        Returns empty list if none configured.
-        """
-        imeis = []
-        
-        # Add single IMEI if provided
-        if self.DEVICE_IMEI:
-            imeis.append(self.DEVICE_IMEI)
-        
-        # Add list of IMEIs if provided
-        if self.DEVICE_IMEI_LIST:
-            # Parse CSV
-            raw_list = self.DEVICE_IMEI_LIST.split(",")
-            for imei in raw_list:
-                imei = imei.strip()
-                if imei and imei.isdigit() and len(imei) == 15:
-                    imeis.append(imei)
-                elif imei:  # Non-empty but invalid
-                    logger.warning(f"IMEI inválido descartado: '{imei}' (debe ser 15 dígitos)")
-        
-        return imeis
-    
-    def validate_imei_config(self) -> str:
-        """
-        Validate IMEI configuration and return first IMEI or generate one.
-        
-        Returns:
-            str: Valid IMEI to use
-            
-        Raises:
-            RuntimeError: If configuration is invalid
-        """
-        imeis = self.imei_list
-        
-        if imeis:
-            # Use first IMEI from the list
-            selected_imei = imeis[0]
-            logger.info(f"IMEI configurado: {selected_imei}")
-            if len(imeis) > 1:
-                logger.info(f"Lista de IMEIs disponible: {len(imeis)} dispositivos")
-            return selected_imei
-        
-        # No IMEI configured
-        if self.ALLOW_GENERATE_IMEI:
-            # Generate random IMEI
-            from app.simulator.generator import generate_random_imei
-            generated_imei = generate_random_imei()
-            logger.warning(
-                f"⚠️  No DEVICE_IMEI configurado. Generando IMEI aleatorio: {generated_imei}\n"
-                f"💡 Para usar IMEI específico, configure:\n"
-                f"   DEVICE_IMEI=352099001761481\n"
-                f"   o DEVICE_IMEI_LIST=352099001761481,352099001761482"
-            )
-            return generated_imei
-        else:
-            # Configuration error
-            error_msg = (
-                "❌ ERROR: No se configuró DEVICE_IMEI ni DEVICE_IMEI_LIST.\n"
-                "📝 Configuraciones disponibles:\n"
-                "   • Variable de entorno única: DEVICE_IMEI=352099001761481\n"
-                "   • Múltiples dispositivos: DEVICE_IMEI_LIST=352099001761481,352099001761482\n"
-                "   • Permitir generación automática: ALLOW_GENERATE_IMEI=true"
-            )
-            logger.error(error_msg)
-            raise RuntimeError("DEVICE_IMEI no configurado")
+    def configured_imeis(self) -> list[str]:
+        single = [self.DEVICE_IMEI] if self.DEVICE_IMEI else []
+        return list(dict.fromkeys(single + self.DEVICE_IMEI_LIST))
+
+    @property
+    def imeis(self) -> list[str]:
+        """One per vehicle: the configured ones first, then generated up to ``FLEET_SIZE``"""
+        configured = self.configured_imeis
+        size = self.FLEET_SIZE or len(configured) or int(self.ALLOW_GENERATE_IMEI)
+        missing = max(0, size - len(configured))
+        return configured + [generated_imei(serial) for serial in range(1, missing + 1)]
+
+    @property
+    def fault_rates(self) -> FaultRates:
+        return FaultRates(
+            loss=self.FAULT_LOSS,
+            duplicate=self.FAULT_DUPLICATE,
+            late=self.FAULT_LATE,
+            sensor=self.FAULT_SENSOR,
+        )
 
 
-# Global settings instance
-settings = Settings()
-
+def _is_imei(value: str) -> bool:
+    return len(value) == 15 and value.isascii() and value.isdigit()
