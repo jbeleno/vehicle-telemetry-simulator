@@ -17,7 +17,7 @@ Requisitos: [uv](https://docs.astral.sh/uv/) (instala Python si no lo tienes; 3.
 git clone https://github.com/jbeleno/vehicle-telemetry-simulator.git
 cd vehicle-telemetry-simulator
 uv sync
-cp .env.example .env
+cp .env.example .env            # 20 vehículos; se cambia con FLEET_SIZE
 uv run uvicorn app.main:app --port 8003
 ```
 
@@ -25,7 +25,7 @@ Abre http://localhost:8003/panel/ para ver el mapa y las lecturas. Desde la cons
 
 ```bash
 curl http://localhost:8003/health
-uv run python ws_client.py      # imprime 5 paquetes, unos 25 segundos
+uv run python ws_client.py      # imprime 5 paquetes
 ```
 
 La documentación HTTP está en http://localhost:8003/docs.
@@ -36,7 +36,7 @@ La documentación HTTP está en http://localhost:8003/docs.
 docker compose up --build
 ```
 
-Queda en el mismo puerto, 8003, con recarga automática y el IMEI definido en `docker-compose.yml`. Para arrancar otra flota: `FLEET_SIZE=500 docker compose up --build`.
+Queda en el mismo puerto, 8003, con recarga automática. Lleva el IMEI definido en `docker-compose.yml`, y los vehículos que diga `FLEET_SIZE` en `.env` (uno, si no hay). Para arrancar otra flota: `FLEET_SIZE=500 docker compose up --build`.
 
 Para que otros contenedores lo alcancen en `ws://telemetry_simulator:8000/ws/telemetria` a través de la red `shared_net`:
 
