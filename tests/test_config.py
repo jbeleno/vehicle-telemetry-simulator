@@ -39,6 +39,12 @@ def test_the_fleet_is_completed_with_generated_imeis():
     assert len(settings(ALLOW_GENERATE_IMEI=True).imeis) == 1
 
 
+def test_a_generated_imei_never_repeats_a_configured_one():
+    first = settings(ALLOW_GENERATE_IMEI=True).imeis[0]
+
+    assert len(set(settings(DEVICE_IMEI=first, FLEET_SIZE=4).imeis)) == 4
+
+
 def test_the_env_file_may_have_empty_and_unrelated_variables(tmp_path):
     env = tmp_path / ".env"
     env.write_text(f"DEVICE_IMEI=\nDEVICE_IMEI_LIST={IMEI},{OTHER}\nOTRA=1\nEMIT_INTERVAL=0.5\n")

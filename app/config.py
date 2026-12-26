@@ -3,6 +3,7 @@ Configuration settings for Telemetry Simulator
 """
 import logging
 import secrets
+from itertools import count, islice
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -78,7 +79,8 @@ class Settings(BaseSettings):
         configured = self.configured_imeis
         size = self.FLEET_SIZE or len(configured) or int(self.ALLOW_GENERATE_IMEI)
         missing = max(0, size - len(configured))
-        return configured + [generated_imei(serial) for serial in range(1, missing + 1)]
+        unused = (imei for imei in map(generated_imei, count(1)) if imei not in configured)
+        return configured + list(islice(unused, missing))
 
     @property
     def fault_rates(self) -> FaultRates:
