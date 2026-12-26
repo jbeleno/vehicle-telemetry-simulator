@@ -1,0 +1,9 @@
+# Une el simulador a la red externa que comparte con otros servicios
+services:
+  simulator:
+    networks:
+      - shared_net
+
+networks:
+  shared_net:
+    external: true

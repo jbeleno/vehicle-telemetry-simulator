@@ -1,0 +1,33 @@
+[project]
+name = "vehicle-telemetry-simulator"
+version = "1.0.0"
+description = "Simulador de telemetría vehicular en tiempo real sobre WebSocket"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+    "uvicorn[standard]>=0.58",
+    "websockets>=17.4",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18",
+    "pytest>=9.2",
+    "ruff>=0.17",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]

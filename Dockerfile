@@ -1,21 +1,18 @@
-FROM python:3.12-slim
+FROM python:3.14-slim
 
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/uv
+
+# The environment lives outside /app so the development volume does not hide it
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
 
-# System deps (build-essential only needed if compiling wheels; kept lean otherwise)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml uv.lock /app/
+RUN uv sync --locked --no-dev --no-cache
 
-# Install Python deps first to leverage Docker layer cache
-COPY requirements.txt /app/
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
-
-# Copy app code
 COPY . /app/
 
 EXPOSE 8000
