@@ -5,14 +5,11 @@ const METRES_PER_DEGREE = 111_320;
 
 export class Fleet {
   vehicles = new Map();
-  repeated = 0;
-  disordered = 0;
 
   add(text) {
     const packet = JSON.parse(text);
     const vehicle = this.vehicles.get(packet.imei) ?? { imei: packet.imei, trail: [], speeds: [], heading: 0 };
-    if (packet.timestamp === vehicle.packet?.timestamp) return void this.repeated++;
-    if (packet.timestamp < vehicle.packet?.timestamp) return void this.disordered++;
+    if (packet.timestamp <= vehicle.packet?.timestamp) return;
     vehicle.packet = packet;
     vehicle.speeds = [...vehicle.speeds, packet.data.speed].slice(-HISTORY);
     this.#place(vehicle, packet.data.gps_location);
