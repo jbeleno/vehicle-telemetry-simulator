@@ -90,11 +90,12 @@ Medido en un portátil Apple Silicon con 16 GB que compartía la máquina con ot
 
 | Flota | Clientes | Paquetes por segundo a cada uno | CPU de un núcleo | Retraso p95 |
 |---|---|---|---|---|
-| 10 000 cada 5 s | 1 | 2000 | 12 % | 0,8 ms |
-| 10 000 cada 5 s | 10 | 2000 | 28 % | 2,8 ms |
-| 10 000 cada 0,5 s | 1 | 20 000 | 56 % | 1,5 ms |
+| 10 000 cada 5 s | 1 | 2000 | 5 % | 0,3 ms |
+| 10 000 cada 5 s | 10 | 2000 | 14 % | 1,2 ms |
+| 10 000 cada 0,5 s | 1 | 20 000 | 29 % | 0,6 ms |
+| 10 000 cada 0,2 s | 1 | 50 000 | 67 % | 0,6 ms |
 
-Por encima de unos 22 000 paquetes por segundo un solo proceso ya no sigue el ritmo.
+Con la máquina saturada por otros trabajos, el mismo proceso se quedó en unos 22 000 por segundo: mira `behind_schedule` en la tuya.
 
 ## API
 
