@@ -1,71 +1,81 @@
 """
-Cliente de consola para un servicio de telemetría ya levantado
+Cliente de consola: muestra los paquetes que llegan o mide el flujo como lo vería un consumidor
 """
+import argparse
 import asyncio
 import json
 import sys
+import time
+from collections import Counter
+from datetime import datetime
+from typing import Any
 
 import websockets
 
 
-async def consumir_telemetria():
-    """
-    Prueba la conexión al WebSocket de telemetría
-    """
-    uri = "ws://localhost:8003/ws/telemetria"
-    
-    print("🔌 Conectando a WebSocket...")
-    print(f"📍 URI: {uri}")
-    print("-" * 60)
-    
+def describe(packet: dict[str, Any]) -> str:
+    data = packet["data"]
+    state = "en marcha" if data["ignition_status"] else "apagado"
+    faults = ", ".join(data["obd_faults"]) or "ninguna"
+    return (
+        f"{packet['timestamp']}  {packet['imei']}  {state:<9}  {data['speed']:>3} km/h  "
+        f"{data['rpm']:>4} rpm  {data['engine_temp']:>3} °C  "
+        f"combustible {data['fuel_level']:>3} %  fallas: {faults}  {data['gps_location']}"
+    )
+
+
+async def show(url: str, count: int) -> None:
+    async with websockets.connect(url) as websocket:
+        for _ in range(count):
+            print(describe(json.loads(await websocket.recv())))
+
+
+async def measure(url: str, seconds: float) -> None:
+    """Counts duplicates and disorder by IMEI and timestamp, as an ingestion system would"""
+    seen: set[tuple[str, str]] = set()
+    newest: dict[str, str] = {}
+    counts: Counter[str] = Counter()
+    delays: list[float] = []
+    async with websockets.connect(url, max_queue=None) as websocket:
+        start = time.monotonic()
+        while (left := start + seconds - time.monotonic()) > 0:
+            try:
+                packet = json.loads(await asyncio.wait_for(websocket.recv(), left))
+            except TimeoutError:
+                break
+            imei, stamp = packet["imei"], packet["timestamp"]
+            delays.append(time.time() - datetime.fromisoformat(stamp).timestamp())
+            counts["duplicados"] += (imei, stamp) in seen
+            counts["desordenados"] += stamp < newest.get(imei, "")
+            seen.add((imei, stamp))
+            newest[imei] = max(stamp, newest.get(imei, ""))
+    delays.sort()
+    rate = len(delays) / seconds
+    print(f"{len(delays)} paquetes de {len(newest)} vehículos: {rate:.1f} por segundo")
+    print(f"duplicados: {counts['duplicados']}, desordenados: {counts['desordenados']}")
+    if delays:
+        p50, p95 = (delays[int(len(delays) * share)] * 1000 for share in (0.5, 0.95))
+        print(f"retraso desde que se genera: p50 {p50:.1f} ms, p95 {p95:.1f} ms")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default="ws://localhost:8003/ws/telemetria")
+    parser.add_argument("--paquetes", type=int, default=5, help="cuántos paquetes mostrar")
+    parser.add_argument("--medir", type=float, metavar="SEGUNDOS", help="mide en vez de mostrar")
+    options = parser.parse_args()
     try:
-        async with websockets.connect(uri) as websocket:
-            print("✅ Conectado exitosamente!")
-            print("📡 Esperando datos de telemetría...")
-            print("-" * 60)
-            
-            # Recibir 5 mensajes para la prueba
-            for i in range(5):
-                try:
-                    data = await websocket.recv()
-                    telemetry = json.loads(data)
-                    
-                    print(f"\n🔔 Mensaje #{i + 1} recibido:")
-                    print(f"📱 IMEI: {telemetry.get('imei', 'N/A')}")
-                    print(f"⏰ Timestamp: {telemetry['timestamp']}")
-                    print(f"🚗 Velocidad: {telemetry['data']['speed']} km/h")
-                    print(f"🔋 Ignición: {'ON' if telemetry['data']['ignition_status'] else 'OFF'}")
-                    print(f"🚦 Movimiento: {'SI' if telemetry['data']['movement_status'] else 'NO'}")
-                    print(f"🔧 RPM: {telemetry['data']['rpm']}")
-                    print(f"🌡️ Temp Motor: {telemetry['data']['engine_temp']}°C")
-                    print(f"⛽ Combustible: {telemetry['data']['fuel_level']}%")
-                    print(f"📍 GPS: {telemetry['data']['gps_location']}")
-                    
-                    if telemetry['data']['obd_faults']:
-                        print(f"⚠️ Fallas: {telemetry['data']['obd_faults']}")
-                    else:
-                        print("✅ Sin fallas OBD")
-                    
-                    print("-" * 60)
-                    
-                except Exception as e:
-                    print(f"❌ Error recibiendo mensaje: {str(e)}")
-                    break
-            
-            print("\n✅ Prueba completada exitosamente!")
-            
+        if options.medir:
+            asyncio.run(measure(options.url, options.medir))
+        else:
+            asyncio.run(show(options.url, options.paquetes))
     except OSError:
-        print("❌ Error: No se pudo conectar al servidor")
-        print("💡 Asegúrate de que el servicio esté corriendo con: docker-compose up")
-        sys.exit(1)
-    except Exception as e:
-        print(f"❌ Error inesperado: {str(e)}")
-        sys.exit(1)
+        sys.exit(f"No hay nadie escuchando en {options.url}: ¿está arrancado el servicio?")
+    except websockets.ConnectionClosed as error:
+        sys.exit(f"El servicio cerró la conexión: {error}")
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":
-    print("=" * 60)
-    print("🧪 PRUEBA DEL SERVICIO DE TELEMETRÍA")
-    print("=" * 60)
-    asyncio.run(consumir_telemetria())
-
+    main()
