@@ -96,7 +96,7 @@ class Vehicle:
         safe = math.sqrt(max(0.0, room + exit_speed * exit_speed)) - half
 
         speed = min(wanted, safe, self._power_limit(dt))
-        if exit_speed == 0 and speed < 0.5 and route.remaining_m < 1:
+        if exit_speed == 0 and speed < max(0.15, dt / 2) and route.remaining_m < 1:
             return 0.0
         return max(speed, self.speed_ms - HARDEST_BRAKING * dt, 0.1)
 

@@ -52,6 +52,14 @@ def test_harsh_driving_is_the_exception_and_goes_over_the_threshold(traces):
     assert all(d.event_g_value >= 25 for d in harsh)
 
 
+def test_braking_stays_human_however_short_the_interval():
+    fleet = Fleet([generated_imei(n) for n in range(5)], 0.1, "short")
+
+    peaks = [p.data.event_g_value for p in fleet.trace(START, 5 * 10 * 1200)]
+
+    assert max(peaks) <= 40
+
+
 def test_the_trip_odometer_restarts_with_every_trip(traces):
     trips = [p.data.odometer_trip for p in traces[0]]
 
