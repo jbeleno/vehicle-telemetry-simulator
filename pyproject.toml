@@ -1,6 +1,6 @@
 [project]
 name = "vehicle-telemetry-simulator"
-version = "1.0.0"
+version = "2.0.0"
 description = "Simulador de telemetría vehicular en tiempo real sobre WebSocket"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -15,7 +15,9 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.18",
+    "mypy>=1.20",
     "pytest>=9.2",
+    "pytest-cov>=7.1",
     "ruff>=0.17",
 ]
 
@@ -25,9 +27,30 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.mypy]
+strict = true
+files = ["app", "ws_client.py"]
+plugins = ["pydantic.mypy"]
 
 [tool.ruff]
 target-version = "py312"
+line-length = 100
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B"]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4", "RUF", "PT", "ARG", "ASYNC", "LOG", "G"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # accents and symbols in Spanish texts
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PT012"]
