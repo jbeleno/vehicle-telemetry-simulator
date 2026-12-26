@@ -2,7 +2,14 @@
 
 [![CI](https://github.com/jbeleno/vehicle-telemetry-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/vehicle-telemetry-simulator/actions/workflows/ci.yml)
 
-Microservicio que **simula la telemetría de un vehículo** y la emite por WebSocket: un paquete JSON cada 5 segundos con IMEI, velocidad, GPS, RPM, temperatura, combustible y fallas OBD. Sirve para desarrollar y probar sistemas que esperan datos de un dispositivo telemático sin tener el hardware.
+Simula una **flota de vehículos** y emite su telemetría por WebSocket como lo haría un rastreador GPS conectado al puerto OBD-II: IMEI, velocidad, posición, RPM, temperatura, combustible, odómetro y códigos de falla. Sirve para desarrollar y poner a prueba sistemas que reciben datos de dispositivos telemáticos sin tener el hardware.
+
+- **Datos con física detrás.** La posición, el odómetro, el consumo y la temperatura salen del mismo movimiento, y están [comparados con coches reales](docs/modelo.md#comparación-con-coches-reales).
+- **De 1 a miles de vehículos.** 10 000 vehículos cada 5 segundos son 2000 paquetes por segundo.
+- **Fallos a propósito.** Paquetes perdidos, repetidos y desordenados, y sensores averiados, con la cuenta exacta de lo que se inyectó.
+- **Reproducible.** Con la misma semilla, los mismos viajes.
+
+![El panel con una flota de 60 vehículos](docs/panel.png)
 
 ## Instalación
 
@@ -16,14 +23,14 @@ cp .env.example .env
 uv run uvicorn app.main:app --port 8003
 ```
 
-Para comprobar que funciona, en otra terminal:
+Abre http://localhost:8003/panel/ para ver el mapa y las lecturas. Desde la consola:
 
 ```bash
 curl http://localhost:8003/health
-uv run python ws_client.py      # imprime 5 paquetes, unos 20 segundos
+uv run python ws_client.py      # imprime 5 paquetes, unos 25 segundos
 ```
 
-También puedes abrir `test_client.html` en el navegador y pulsar **Conectar**. La documentación HTTP está en http://localhost:8003/docs.
+La documentación HTTP está en http://localhost:8003/docs.
 
 ### Con Docker
 
@@ -31,7 +38,7 @@ También puedes abrir `test_client.html` en el navegador y pulsar **Conectar**. 
 docker compose up --build
 ```
 
-Queda en el mismo puerto, 8003, con recarga automática y el IMEI definido en `docker-compose.yml`.
+Queda en el mismo puerto, 8003, con recarga automática y el IMEI definido en `docker-compose.yml`. Para arrancar otra flota: `FLEET_SIZE=500 docker compose up --build`.
 
 Para que otros contenedores lo alcancen en `ws://telemetry_simulator:8000/ws/telemetria` a través de la red `shared_net`:
 
@@ -42,52 +49,97 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-co
 
 ## Configuración
 
-Por variables de entorno o en `.env`. Hace falta al menos una; si no hay ninguna, el servicio no arranca.
+Por variables de entorno o en `.env`. Hace falta al menos una de las cuatro primeras; si no hay ninguna, el servicio no arranca.
 
 | Variable | Qué hace |
 |---|---|
 | `DEVICE_IMEI` | Un IMEI fijo. Si no tiene 15 dígitos, el servicio no arranca |
-| `DEVICE_IMEI_LIST` | IMEIs separados por comas; se rotan en cada paquete. Los inválidos se descartan con un aviso |
-| `ALLOW_GENERATE_IMEI` | Con `true` y sin las anteriores, cada paquete lleva un IMEI aleatorio |
+| `DEVICE_IMEI_LIST` | IMEIs separados por comas, un vehículo por cada uno. Los inválidos se descartan con un aviso |
+| `FLEET_SIZE` | Vehículos en total. Los que falten hasta esa cifra llevan IMEI de prueba, que no pueden ser de un dispositivo real |
+| `ALLOW_GENERATE_IMEI` | Con `true` y sin las anteriores, un vehículo con IMEI de prueba |
+| `EMIT_INTERVAL` | Segundos entre dos paquetes del mismo vehículo. Por defecto, 5 |
+| `SEED` | Semilla. Si no se fija, se elige una al azar y sale en el registro y en `/stats` |
+| `FAULT_LOSS`, `FAULT_DUPLICATE`, `FAULT_LATE` | Probabilidad, de 0 a 1, de que un paquete se pierda, se repita o llegue después de otros más nuevos |
+| `FAULT_SENSOR` | Probabilidad por paquete de que un sensor se averíe durante 5 a 40 paquetes: temperatura en −40 °C, combustible o velocidad en 0, posición 0,0 |
+| `LOG_LEVEL` | `DEBUG`, `INFO` (por defecto), `WARNING` o `ERROR` |
+
+## Probar un sistema de ingesta
+
+Arranca una flota con fallos y conecta tu sistema a `ws://localhost:8003/ws/telemetria`:
+
+```bash
+FLEET_SIZE=1000 SEED=7 FAULT_LOSS=0.01 FAULT_DUPLICATE=0.01 FAULT_LATE=0.02 FAULT_SENSOR=0.0005 \
+  uv run uvicorn app.main:app --port 8003 --ws-per-message-deflate false
+```
+
+`GET /stats` dice lo que se simuló de verdad, para compararlo con lo que guardaste: los paquetes distintos que han salido son `generated` − `lost` − `in_transit`. Si la máquina no da abasto, `behind_schedule` crece. El cliente de consola mide el flujo como lo vería un consumidor:
+
+```bash
+uv run python ws_client.py --medir 30
+```
+
+Un cliente que acumula 10 segundos sin leer se desconecta con el código 1013, para que no frene a los demás.
+
+Para no esperar al reloj, la misma simulación se escribe en un fichero, un paquete por línea y siempre los mismos bytes para la misma semilla:
+
+```bash
+uv run python -m app.generate --vehiculos 50 --minutos 60 --semilla 7 --duplicado 0.01 > traza.ndjson
+```
+
+### Rendimiento
+
+Medido en un portátil Apple Silicon con 16 GB que compartía la máquina con otros procesos, sin compresión y con `ws_client.py --medir`:
+
+| Flota | Clientes | Paquetes por segundo a cada uno | CPU de un núcleo | Retraso p95 |
+|---|---|---|---|---|
+| 10 000 cada 5 s | 1 | 2000 | 12 % | 0,8 ms |
+| 10 000 cada 5 s | 10 | 2000 | 28 % | 2,8 ms |
+| 10 000 cada 0,5 s | 1 | 20 000 | 56 % | 1,5 ms |
+
+Por encima de unos 22 000 paquetes por segundo un solo proceso ya no sigue el ritmo.
 
 ## API
 
 | Ruta | Qué devuelve |
 |---|---|
 | `GET /` | Información del servicio |
-| `GET /health` | Estado y los IMEI configurados |
+| `GET /panel/` | Panel web: mapa, vehículo elegido y emisión |
+| `GET /health` | Estado y los IMEI configurados. `503` si la emisión se ha parado |
+| `GET /stats` | Paquetes generados, fallos inyectados y clientes |
 | `GET /docs` | Swagger UI |
-| `WS /ws/telemetria` | Un paquete cada 5 segundos, el mismo para todos los clientes |
+| `WS /ws/telemetria` | Los paquetes de toda la flota, los mismos para todos los clientes |
 
 Un paquete:
 
 ```json
 {
-  "imei": "352099001761481",
-  "timestamp": "2026-05-05T08:42:30.123456Z",
+  "imei": "001001000000015",
+  "timestamp": "2026-01-01T06:02:20.000000Z",
   "data": {
     "ignition_status": 1,
     "movement_status": 1,
-    "speed": 45,
-    "gps_location": "+4.60971-74.08175/",
-    "gsm_signal": 4,
-    "rpm": 2400,
-    "engine_temp": 97,
-    "engine_load": 55,
-    "oil_level": 79,
-    "fuel_level": 67,
-    "fuel_used_gps": 150.0,
-    "instant_consumption": 15.2,
+    "speed": 58,
+    "gps_location": "+04.60066-074.08977/",
+    "gsm_signal": 5,
+    "rpm": 1861,
+    "engine_temp": 61,
+    "engine_load": 86,
+    "oil_level": 89,
+    "fuel_level": 55,
+    "fuel_used_gps": 263.13,
+    "instant_consumption": 9.1,
     "obd_faults": [],
-    "odometer_total": 2457140,
-    "odometer_trip": 34918,
+    "odometer_total": 3604059,
+    "odometer_trip": 629,
     "event_type": null,
-    "event_g_value": 22
+    "event_g_value": 11
   }
 }
 ```
 
-`event_type` es 1 (aceleración), 2 (frenado), 3 (curva) o `null`. El vehículo parte de Bogotá y el estado se mantiene entre paquetes: con el motor apagado, velocidad y RPM son 0.
+Los campos son los de un rastreador Teltonika (sus identificadores AVL están en `app/models/telemetry_data.py`). `gps_location` va en ISO 6709, `odometer_*` en metros, `instant_consumption` en L/h y `gsm_signal` de 1 a 5, donde 5 es la mejor cobertura. `event_g_value` es el pico de aceleración desde el paquete anterior en centésimas de g, y `event_type` avisa cuando pasa del umbral: 1 (aceleración), 2 (frenado), 3 (curva) o `null`.
+
+Cada vehículo hace viajes de 2 a 12 km por los alrededores de Bogotá, aparca entre 3 y 20 minutos con el motor apagado y reposta cuando hace falta. Las calles son inventadas y no coinciden con el mapa.
 
 ### Cliente en JavaScript
 
@@ -102,14 +154,15 @@ ws.onmessage = (event) => {
 ## Problemas típicos
 
 - **`DEVICE_IMEI no configurado`**: falta `.env` (`cp .env.example .env`).
-- **El cliente no conecta**: `ws_client.py` y `test_client.html` apuntan al puerto 8003; arranca con `--port 8003`.
+- **`ws_client.py` no conecta**: apunta al puerto 8003; arranca con `--port 8003` o pásale `--url`.
 - **`port is already allocated`**: otro proceso usa el 8003.
 
 ## Tests
 
 ```bash
 uv run ruff check .
-uv run pytest
+uv run mypy
+uv run pytest --cov
 ```
 
 Levantan el servidor ellos mismos en un puerto libre.
@@ -118,18 +171,19 @@ Levantan el servidor ellos mismos en un puerto libre.
 
 ```
 app/
-  main.py                    rutas HTTP, WebSocket, CORS y arranque
-  config.py                  variables de entorno y validación de IMEI
-  api/websocket.py           conexiones y emisión
-  simulator/generator.py     generación de datos
-  models/telemetry_data.py   esquema del paquete
+  main.py          aplicación y arranque de la emisión
+  config.py        variables de entorno
+  generate.py      traza a un fichero
+  api/             rutas y difusión por WebSocket
+  simulator/       motor, recorrido, vehículo, rastreador, fallos y flota
+  models/          esquema del paquete
+  panel/           panel web, sin dependencias
+docs/modelo.md     arquitectura, física y comparación con datos reales
 tests/
-ws_client.py                 cliente de consola
-test_client.html             cliente web
-Dockerfile, docker-compose*.yml
+ws_client.py       cliente de consola
 ```
 
-CORS está abierto a cualquier origen (`allow_origins=["*"]`): restríngelo antes de exponerlo.
+La telemetría es inventada, pero el servicio no pide autenticación: no lo expongas a internet.
 
 ## Licencia
 
