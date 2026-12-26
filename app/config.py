@@ -1,18 +1,13 @@
 """
 Configuration settings for Telemetry Simulator
 """
-import os
 import logging
 from typing import List, Optional
-from pydantic import field_validator, ConfigDict
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
-
-try:
-    from pydantic_settings import BaseSettings
-except ImportError:
-    # Fallback si pydantic-settings no está instalado
-    from pydantic import BaseModel as BaseSettings
 
 
 class Settings(BaseSettings):
@@ -23,7 +18,7 @@ class Settings(BaseSettings):
     DEVICE_IMEI_LIST: Optional[str] = None
     ALLOW_GENERATE_IMEI: bool = False
     
-    model_config = ConfigDict(
+    model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=True
     )

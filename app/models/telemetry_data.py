@@ -2,7 +2,7 @@
 Pydantic models for telemetry data structures
 """
 from typing import List, Optional
-from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 

@@ -1,13 +1,14 @@
 """
-Script de prueba para el servicio de telemetría WebSocket
+Cliente de consola para un servicio de telemetría ya levantado
 """
 import asyncio
 import json
-import websockets
 import sys
 
+import websockets
 
-async def test_telemetry_websocket():
+
+async def consumir_telemetria():
     """
     Prueba la conexión al WebSocket de telemetría
     """
@@ -53,7 +54,7 @@ async def test_telemetry_websocket():
             
             print("\n✅ Prueba completada exitosamente!")
             
-    except websockets.exceptions.ConnectionRefused:
+    except OSError:
         print("❌ Error: No se pudo conectar al servidor")
         print("💡 Asegúrate de que el servicio esté corriendo con: docker-compose up")
         sys.exit(1)
@@ -66,5 +67,5 @@ if __name__ == "__main__":
     print("=" * 60)
     print("🧪 PRUEBA DEL SERVICIO DE TELEMETRÍA")
     print("=" * 60)
-    asyncio.run(test_telemetry_websocket())
+    asyncio.run(consumir_telemetria())
 

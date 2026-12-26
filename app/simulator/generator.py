@@ -1,13 +1,13 @@
 """
 Telemetry data generator with coherent value relationships
 """
-import random
-import math
-from datetime import datetime, timezone
-from typing import List, Tuple
-from app.models.telemetry_data import TelemetryData
-from app.config import settings
 import logging
+import random
+from datetime import datetime, timezone
+from typing import List
+
+from app.config import settings
+from app.models.telemetry_data import TelemetryData
 
 logger = logging.getLogger(__name__)
 
