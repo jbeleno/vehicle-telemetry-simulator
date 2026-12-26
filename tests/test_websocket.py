@@ -59,7 +59,7 @@ def test_a_client_that_does_not_read_is_dropped_without_stopping_the_rest():
         ):
             wait_until(lambda: broadcaster.slow_clients == 1, timeout=60)
             assert len(broadcaster.clients) == 1
-            wait_until(lambda: sum(isinstance(o, Client) for o in gc.get_objects()) == 1)
+            wait_until(lambda: sum(type(o) is Client for o in gc.get_objects()) == 1)
             assert reader.recv(timeout=5)
             with pytest.raises(ConnectionClosed) as closed:
                 while True:
