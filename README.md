@@ -1,223 +1,135 @@
 # Vehicle Telemetry Simulator
 
-[![Python](https://img.shields.io/badge/Python-3.12-3670A0?style=flat-square&logo=python&logoColor=ffdd54)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![WebSocket](https://img.shields.io/badge/WebSocket-Streaming-4A90E2?style=flat-square)](https://websockets.spec.whatwg.org/)
-[![Pydantic](https://img.shields.io/badge/Pydantic-2.10-E92063?style=flat-square&logo=pydantic&logoColor=white)](https://docs.pydantic.dev/)
-[![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![CI](https://github.com/jbeleno/vehicle-telemetry-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/vehicle-telemetry-simulator/actions/workflows/ci.yml)
 
-Microservicio que **simula telemetría vehicular en tiempo real** sobre WebSocket. Genera paquetes JSON cada 5 segundos con datos coherentes (velocidad, GPS, RPM, temperatura, combustible, fallas OBD, eventos de aceleración) e identificador IMEI por dispositivo. Pensado como **mock controlable** para integrarse con sistemas backend que esperan datos de un dispositivo telemático real, sin necesidad del hardware.
+Microservicio que **simula la telemetría de un vehículo** y la emite por WebSocket: un paquete JSON cada 5 segundos con IMEI, velocidad, GPS, RPM, temperatura, combustible y fallas OBD. Sirve para desarrollar y probar sistemas que esperan datos de un dispositivo telemático sin tener el hardware.
 
-> Componente de un sistema mayor de gestión de maquinaria. Útil para desarrollo, demos y testing de pipelines de telemetría sin depender de un dispositivo físico conectado.
+## Instalación
 
----
+Requisitos: [uv](https://docs.astral.sh/uv/) (instala Python si no lo tienes; 3.12 o superior).
 
-## Highlights
+```bash
+git clone https://github.com/jbeleno/vehicle-telemetry-simulator.git
+cd vehicle-telemetry-simulator
+uv sync
+cp .env.example .env
+uv run uvicorn app.main:app --port 8003
+```
 
-- 📡 **WebSocket streaming** — JSON cada 5 segundos en `/ws/telemetria`, multi-cliente, CORS habilitado.
-- 📱 **Gestión de IMEI** flexible — un solo IMEI fijo, lista CSV de IMEIs, o generación aleatoria opt-in (`ALLOW_GENERATE_IMEI=true`). Validación: 15 dígitos exactos.
-- 🧪 **Datos coherentes** — el generador respeta correlaciones realistas (si hay movimiento → RPM > idle, etc.) en lugar de valores aleatorios sueltos.
-- ⏰ **Timestamps ISO 8601 UTC** con microsegundos.
-- 🐳 **Docker-ready** con red compartida (`shared_net`) para integrarse con otros microservicios.
-- ⚙️ **FastAPI lifespan** (no `@app.on_event` deprecado).
-- ✅ **Pydantic V2** con `field_validator` y `ConfigDict`.
+Para comprobar que funciona, en otra terminal:
 
-## Stack
+```bash
+curl http://localhost:8003/health
+uv run python ws_client.py      # imprime 5 paquetes, unos 20 segundos
+```
 
-| Categoría | Tecnología |
+También puedes abrir `test_client.html` en el navegador y pulsar **Conectar**. La documentación HTTP está en http://localhost:8003/docs.
+
+### Con Docker
+
+```bash
+docker compose up --build
+```
+
+Queda en el mismo puerto, 8003, con recarga automática y el IMEI definido en `docker-compose.yml`.
+
+Para que otros contenedores lo alcancen en `ws://telemetry_simulator:8000/ws/telemetria` a través de la red `shared_net`:
+
+```bash
+docker network create shared_net      # solo si no existe
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.shared-net.yml up --build
+```
+
+## Configuración
+
+Por variables de entorno o en `.env`. Hace falta al menos una; si no hay ninguna, el servicio no arranca.
+
+| Variable | Qué hace |
 |---|---|
-| Framework | FastAPI 0.115 |
-| Servidor | uvicorn[standard] 0.34 |
-| WebSocket | `websockets` 14.1 |
-| Validación | Pydantic 2.10 + pydantic-settings |
-| Config | python-dotenv |
-| Contenerización | Docker + docker-compose |
-
----
-
-## Quick start
-
-### Con Docker (recomendado)
-
-```bash
-# 1. Crear la red Docker compartida (una sola vez)
-docker network create shared_net
-
-# 2. Levantar el servicio
-docker-compose up --build
-
-# Acceso desde el host:
-# - API:           http://localhost:8003
-# - Docs:          http://localhost:8003/docs
-# - WebSocket:     ws://localhost:8003/ws/telemetria
-# - Health:        http://localhost:8003/health
-```
-
-### Local sin Docker
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-
-# Configurar IMEI antes de correr (uno de los tres):
-export DEVICE_IMEI=352099001761481
-# export DEVICE_IMEI_LIST=352099001761481,352099001761482
-# export ALLOW_GENERATE_IMEI=true
-
-uvicorn app.main:app --reload
-```
-
----
-
-## Configuración de IMEI
-
-El servicio requiere al menos uno de estos modos. Si arranca sin ninguno, falla al arrancar (fail-fast).
-
-| Variable | Uso | Ejemplo |
-|---|---|---|
-| `DEVICE_IMEI` | Un solo dispositivo fijo | `352099001761481` |
-| `DEVICE_IMEI_LIST` | Lista CSV de dispositivos válidos | `352099001761481,352099001761482` |
-| `ALLOW_GENERATE_IMEI` | Generar uno aleatorio si no hay nada | `true` |
-
-Reglas:
-
-- IMEI debe tener **exactamente 15 dígitos**. Cualquier otro formato se descarta con warning.
-- Si `DEVICE_IMEI` y `DEVICE_IMEI_LIST` están ambos seteados, ambos se aplican.
-- Modo aleatorio (`ALLOW_GENERATE_IMEI=true`) genera un IMEI sintético — útil para tests, no para integración real.
-
----
+| `DEVICE_IMEI` | Un IMEI fijo. Si no tiene 15 dígitos, el servicio no arranca |
+| `DEVICE_IMEI_LIST` | IMEIs separados por comas; se rotan en cada paquete. Los inválidos se descartan con un aviso |
+| `ALLOW_GENERATE_IMEI` | Con `true` y sin las anteriores, cada paquete lleva un IMEI aleatorio |
 
 ## API
 
-### Endpoints HTTP
+| Ruta | Qué devuelve |
+|---|---|
+| `GET /` | Información del servicio |
+| `GET /health` | Estado y los IMEI configurados |
+| `GET /docs` | Swagger UI |
+| `WS /ws/telemetria` | Un paquete cada 5 segundos, el mismo para todos los clientes |
 
-| Método | Path | Descripción |
-|---|---|---|
-| GET | `/` | Info del servicio |
-| GET | `/health` | Health check con estado de IMEI |
-| GET | `/docs` | Swagger UI |
-
-### WebSocket
-
-```
-ws://localhost:8003/ws/telemetria
-```
-
-Cliente recibe un JSON cada 5 segundos:
+Un paquete:
 
 ```json
 {
   "imei": "352099001761481",
   "timestamp": "2026-05-05T08:42:30.123456Z",
   "data": {
-    "ignition": true,
-    "movement": true,
-    "speed": 45.2,
-    "gps": { "lat": -2.94, "lon": -75.30 },
+    "ignition_status": 1,
+    "movement_status": 1,
+    "speed": 45,
+    "gps_location": "+4.60971-74.08175/",
+    "gsm_signal": 4,
     "rpm": 2400,
-    "engine_temp": 87,
-    "engine_load": 35,
-    "oil_level": 78,
-    "fuel_level": 65.5,
-    "fuel_consumption": 7.2,
+    "engine_temp": 97,
+    "engine_load": 55,
+    "oil_level": 79,
+    "fuel_level": 67,
+    "fuel_used_gps": 150.0,
+    "instant_consumption": 15.2,
     "obd_faults": [],
-    "odometer": 124530,
-    "event_type": "MOVING",
-    "g_value": 1.02
+    "odometer_total": 2457140,
+    "odometer_trip": 34918,
+    "event_type": null,
+    "event_g_value": 22
   }
 }
 ```
 
----
+`event_type` es 1 (aceleración), 2 (frenado), 3 (curva) o `null`. El vehículo parte de Bogotá y el estado se mantiene entre paquetes: con el motor apagado, velocidad y RPM son 0.
 
-## Ejemplos de cliente
-
-### JavaScript / TypeScript
+### Cliente en JavaScript
 
 ```javascript
 const ws = new WebSocket("ws://localhost:8003/ws/telemetria");
-
-ws.onopen = () => console.log("Conectado al simulador");
-
 ws.onmessage = (event) => {
-  const packet = JSON.parse(event.data);
-  console.log(`[${packet.imei}] speed=${packet.data.speed} km/h fuel=${packet.data.fuel_level}%`);
+  const { imei, data } = JSON.parse(event.data);
+  console.log(`[${imei}] ${data.speed} km/h, combustible ${data.fuel_level}%`);
 };
-
-ws.onerror = (err) => console.error("WS error:", err);
-ws.onclose = () => console.log("Desconectado");
 ```
 
-### Python
+## Problemas típicos
 
-```python
-import asyncio
-import json
-import websockets
+- **`DEVICE_IMEI no configurado`**: falta `.env` (`cp .env.example .env`).
+- **El cliente no conecta**: `ws_client.py` y `test_client.html` apuntan al puerto 8003; arranca con `--port 8003`.
+- **`port is already allocated`**: otro proceso usa el 8003.
 
-async def consume():
-    uri = "ws://localhost:8003/ws/telemetria"
-    async with websockets.connect(uri) as ws:
-        async for message in ws:
-            packet = json.loads(message)
-            print(f"[{packet['imei']}] {packet['data']['speed']} km/h")
+## Tests
 
-asyncio.run(consume())
+```bash
+uv run ruff check .
+uv run pytest
 ```
 
-> El repo incluye `test_websocket.py` y `test_client.html` listos para probar.
+Levantan el servidor ellos mismos en un puerto libre.
 
----
-
-## Estructura del proyecto
+## Estructura
 
 ```
-vehicle-telemetry-simulator/
-├── app/
-│   ├── main.py                 # FastAPI app, routes, lifespan, CORS
-│   ├── config.py               # pydantic-settings + IMEI validation
-│   ├── api/
-│   │   └── websocket.py        # WebSocket endpoint handler
-│   ├── simulator/
-│   │   └── generator.py        # Synthetic data generator (coherent values)
-│   └── models/
-│       └── telemetry_data.py   # Pydantic models for the payload
-├── test_client.html            # HTML test client
-├── test_websocket.py           # Python test client
-├── Dockerfile                  # Python 3.12-slim + healthcheck
-├── docker-compose.yml          # External shared_net network
-├── docker-compose.override.yml # Dev overrides (DEBUG=1, hot reload)
-├── requirements.txt
-└── README.md
+app/
+  main.py                    rutas HTTP, WebSocket, CORS y arranque
+  config.py                  variables de entorno y validación de IMEI
+  api/websocket.py           conexiones y emisión
+  simulator/generator.py     generación de datos
+  models/telemetry_data.py   esquema del paquete
+tests/
+ws_client.py                 cliente de consola
+test_client.html             cliente web
+Dockerfile, docker-compose*.yml
 ```
 
-## Integración
-
-El servicio se diseñó para vivir en una red Docker compartida (`shared_net`) junto a otros microservicios:
-
-```
-shared_net network
-├─ telemetry_simulator    (this service, 8000 internal / 8003 external)
-├─ users_machinery        (sister service)
-└─ payroll_backend        (sister service)
-```
-
-Otros contenedores en `shared_net` pueden conectarse a `ws://telemetry_simulator:8000/ws/telemetria`.
-
----
-
-## Mejoras pendientes (deuda técnica reconocida)
-
-- **Tests automatizados**: agregar `pytest` con `httpx.AsyncClient` para HTTP y `websockets` para el WS endpoint.
-- **CORS específico**: hoy `allow_origins=["*"]`; restringir en producción.
-- **Persistencia de eventos**: el schema PostgreSQL está mencionado pero no implementado. Si se integra, evaluar si los paquetes deben emitirse a una cola (Redis/RabbitMQ/Kafka) en lugar de quedar volátiles.
-- **Frecuencia configurable** del stream (5s hardcoded → env var `STREAM_INTERVAL_SECONDS`).
-- **Múltiples IMEI emitiendo concurrentemente** (hoy se elige uno por conexión; podría rotarse o emitir en paralelo).
-- **Backpressure**: si un cliente lee más lento de lo que produce, hoy se acumula en buffer. Considerar drop-on-slow o cap explícito.
-- **Métricas Prometheus** (`prometheus-client`) para observabilidad: clientes conectados, paquetes/s, errores.
-- **Schemas OpenAPI más explícitos** para los modelos (hoy hay Pydantic, falta documentar el formato del payload del WS en `/docs`).
-
----
+CORS está abierto a cualquier origen (`allow_origins=["*"]`): restríngelo antes de exponerlo.
 
 ## Licencia
 
