@@ -1,11 +1,8 @@
-# Configuración de desarrollo (usado automáticamente si existe)
-# Copia los valores de docker-compose.yml pero permite personalización local
-
+# Desarrollo: `docker compose up` lo aplica solo y recarga al cambiar el código
 services:
   simulator:
-    # Habilita el modo desarrollo con recarga automática
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - .:/app
     environment:
-      - DEBUG=1
-      - LOG_LEVEL=DEBUG
-
+      LOG_LEVEL: DEBUG
