@@ -18,8 +18,8 @@ export class Stream {
 
   start() {
     this.#timer = null;
-    this.onState("connecting");
     const socket = (this.#socket = new WebSocket(this.url));
+    this.onState("connecting");
     socket.onopen = () => {
       this.#pause = 1;
       this.onState("open");
